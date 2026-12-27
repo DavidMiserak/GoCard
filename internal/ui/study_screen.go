@@ -29,7 +29,7 @@ type studyKeyMap struct {
 
 var studyKeys = studyKeyMap{
 	ShowAnswer: key.NewBinding(
-		key.WithKeys("space"),
+		key.WithKeys(" "),
 		key.WithHelp("SPACE", "Show Answer"),
 	),
 	Skip: key.NewBinding(
@@ -141,21 +141,21 @@ func (s *StudyScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return NewStatisticsScreenWithDeck(s.store, s.deckID), nil
 		}
 
-		// Handle space key explicitly since it's special in Bubble Tea
-		if msg.Type == tea.KeySpace && s.state == ShowingQuestion {
-			s.state = ShowingAnswer
-
-			// Prepare viewport for the current card's answer
-			currentCard := s.cards[s.cardIndex]
-			renderedAnswer := s.markdownRenderer.Render(currentCard.Answer)
-			s.answerViewport.SetContent(renderedAnswer)
-			s.answerViewport.GotoTop()
-
-			return s, nil
-		}
-
-		// Handle other keys
+		// Handle key bindings
 		switch {
+		case key.Matches(msg, studyKeys.ShowAnswer):
+			if s.state == ShowingQuestion && len(s.cards) > 0 {
+				s.state = ShowingAnswer
+
+				// Prepare viewport for the current card's answer
+				currentCard := s.cards[s.cardIndex]
+				renderedAnswer := s.markdownRenderer.Render(currentCard.Answer)
+				s.answerViewport.SetContent(renderedAnswer)
+				s.answerViewport.GotoTop()
+
+				return s, nil
+			}
+
 		case key.Matches(msg, studyKeys.Quit):
 			return s, tea.Quit
 

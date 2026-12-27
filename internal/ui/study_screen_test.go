@@ -54,58 +54,133 @@ func TestStudyScreenView(t *testing.T) {
 }
 
 func TestStudyScreenAnswerReveal(t *testing.T) {
-	// Create a store with dummy data
-	store := data.NewStore()
-
-	// Get the first deck ID for testing
-	decks := store.GetDecks()
-	if len(decks) == 0 {
-		t.Skip("No decks available for testing")
-		return
+	testCases := []struct {
+		name string
+		msg  tea.KeyMsg
+	}{
+		{
+			name: "KeySpace",
+			msg:  tea.KeyMsg{Type: tea.KeySpace},
+		},
+		{
+			name: "KeySpace with space rune",
+			msg:  tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}},
+		},
+		{
+			name: "KeyRunes space (Windows console)",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}},
+		},
 	}
 
-	deckID := decks[0].ID
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Create a store with dummy data
+			store := data.NewStore()
 
-	// Create the study screen
-	study := NewStudyScreen(store, deckID)
-	if study == nil {
-		t.Fatal("Failed to create study screen")
+			// Get the first deck ID for testing
+			decks := store.GetDecks()
+			if len(decks) == 0 {
+				t.Skip("No decks available for testing")
+				return
+			}
+
+			deckID := decks[0].ID
+
+			// Create the study screen
+			study := NewStudyScreen(store, deckID)
+			if study == nil {
+				t.Fatal("Failed to create study screen")
+			}
+
+			// Initially the answer should not be visible
+			if study.state != ShowingQuestion {
+				t.Errorf("Expected initial state to be ShowingQuestion, got %v", study.state)
+			}
+
+			// Simulate pressing SPACE to reveal the answer
+			updatedModel, _ := study.Update(tc.msg)
+			updatedStudy, ok := updatedModel.(*StudyScreen)
+			if !ok {
+				t.Fatalf("Expected *StudyScreen, got %T", updatedModel)
+			}
+
+			// Check that the state changed to showing the answer
+			if updatedStudy.state != ShowingAnswer {
+				t.Errorf("Expected state to be ShowingAnswer after pressing SPACE (%#v), got %v", tc.msg, updatedStudy.state)
+			}
+
+			// Check that the view now contains the answer and rating buttons
+			view := updatedStudy.View()
+
+			// The view should now contain rating buttons
+			expectedElements := []string{
+				"Blackout (1)",
+				"Wrong (2)",
+				"Hard (3)",
+				"Good (4)",
+				"Easy (5)",
+			}
+
+			for _, element := range expectedElements {
+				if !strings.Contains(view, element) {
+					t.Errorf("Expected view to contain '%s', but it didn't", element)
+				}
+			}
+		})
+	}
+}
+
+func TestStudyScreenAnswerNotRevealedByNonSpaceKeys(t *testing.T) {
+	testCases := []struct {
+		name string
+		msg  tea.KeyMsg
+	}{
+		{
+			name: "Alt+Space rune",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}, Alt: true},
+		},
+		{
+			name: "Pasted space",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}, Paste: true},
+		},
+		{
+			name: "Multiple spaces",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' ', ' '}},
+		},
+		{
+			name: "Literal word space",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("space")},
+		},
+		{
+			name: "Other letter",
+			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}},
+		},
 	}
 
-	// Initially the answer should not be visible
-	if study.state != ShowingQuestion {
-		t.Errorf("Expected initial state to be ShowingQuestion, got %v", study.state)
-	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := data.NewStore()
+			decks := store.GetDecks()
+			if len(decks) == 0 {
+				t.Skip("No decks available for testing")
+				return
+			}
 
-	// Simulate pressing SPACE to reveal the answer
-	spaceMsg := tea.KeyMsg{Type: tea.KeySpace}
-	updatedModel, _ := study.Update(spaceMsg)
-	updatedStudy, ok := updatedModel.(*StudyScreen)
-	if !ok {
-		t.Fatalf("Expected *StudyScreen, got %T", updatedModel)
-	}
+			study := NewStudyScreen(store, decks[0].ID)
+			if study == nil {
+				t.Fatal("Failed to create study screen")
+			}
 
-	// Check that the state changed to showing the answer
-	if updatedStudy.state != ShowingAnswer {
-		t.Errorf("Expected state to be ShowingAnswer after pressing SPACE, got %v", updatedStudy.state)
-	}
+			updatedModel, _ := study.Update(tc.msg)
+			updatedStudy, ok := updatedModel.(*StudyScreen)
+			if !ok {
+				t.Fatalf("Expected *StudyScreen, got %T", updatedModel)
+			}
 
-	// Check that the view now contains the answer and rating buttons
-	view := updatedStudy.View()
-
-	// The view should now contain rating buttons
-	expectedElements := []string{
-		"Blackout (1)",
-		"Wrong (2)",
-		"Hard (3)",
-		"Good (4)",
-		"Easy (5)",
-	}
-
-	for _, element := range expectedElements {
-		if !strings.Contains(view, element) {
-			t.Errorf("Expected view to contain '%s', but it didn't", element)
-		}
+			if updatedStudy.state != ShowingQuestion {
+				t.Errorf("Expected state to remain ShowingQuestion for %#v, got %v", tc.msg, updatedStudy.state)
+			}
+		})
 	}
 }
 
